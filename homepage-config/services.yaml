@@ -8,3 +8,10 @@
           type: uptimekuma
           url: http://uptime-kuma:3001
           slug: homelab
+
+- Tools:
+    - IT-Tools:
+        icon: it-tools.png
+        href: http://localhost:8080
+        description: Sysadmin utilities
+        siteMonitor: http://it-tools:80

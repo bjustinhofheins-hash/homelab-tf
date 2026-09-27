@@ -13,3 +13,7 @@ output "container_id" {
 output "network_name" {
   value = docker_network.homelab.name
 }
+
+output "it_tools_url" {
+  value = "http://localhost:${var.it_tools_port}"
+}

@@ -26,3 +26,9 @@ variable "network_name" {
   type        = string
   default     = "homelab"
 }
+
+variable "it_tools_port" {
+  description = "Host port for IT-Tools"
+  type        = number
+  default     = 8080
+}

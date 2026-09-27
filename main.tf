@@ -52,7 +52,15 @@ module "homepage" {
     container_path = "/app/config"
   }]
 }
+module "it_tools" {
+  source = "./modules/docker-service"
 
+  name          = "it-tools"
+  image         = "corentinth/it-tools:latest"
+  internal_port = 80
+  external_port = var.it_tools_port
+  network_name  = docker_network.homelab.name
+}
 # Tell Terraform these resources moved into modules (don't recreate them)
 moved {
   from = docker_image.uptime_kuma
