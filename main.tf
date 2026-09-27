@@ -34,6 +34,7 @@ resource "docker_container" "uptime_kuma" {
   ports {
     internal = 3001
     external = var.uptime_kuma_port
+    ip       = "127.0.0.1"
   }
 
   volumes {
