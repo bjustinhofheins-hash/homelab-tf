@@ -1,0 +1,6 @@
+- Monitoring:
+    - Uptime Kuma:
+        icon: uptime-kuma.png
+        href: http://localhost:3001
+        description: Service monitoring
+        siteMonitor: http://uptime-kuma:3001
