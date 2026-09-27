@@ -4,3 +4,7 @@
         href: http://localhost:3001
         description: Service monitoring
         siteMonitor: http://uptime-kuma:3001
+        widget:
+          type: uptimekuma
+          url: http://uptime-kuma:3001
+          slug: homelab
