@@ -45,7 +45,7 @@ module "homepage" {
   external_port = var.homepage_port
   network_name  = docker_network.homelab.name
 
-  env = ["HOMEPAGE_ALLOWED_HOSTS=localhost:${var.homepage_port}"]
+  env = ["HOMEPAGE_ALLOWED_HOSTS=localhost:${var.homepage_port},home.localhost"]
 
   volumes = [{
     host_path      = abspath("${path.module}/homepage-config")
@@ -60,6 +60,20 @@ module "it_tools" {
   internal_port = 80
   external_port = var.it_tools_port
   network_name  = docker_network.homelab.name
+}
+module "caddy" {
+  source = "./modules/docker-service"
+
+  name          = "caddy"
+  image         = "caddy:2"
+  internal_port = 80
+  external_port = 80
+  network_name  = docker_network.homelab.name
+
+  volumes = [{
+    host_path      = abspath("${path.module}/caddy")
+    container_path = "/etc/caddy"
+  }]
 }
 # Tell Terraform these resources moved into modules (don't recreate them)
 moved {

@@ -1,7 +1,7 @@
 - Monitoring:
     - Uptime Kuma:
         icon: uptime-kuma.png
-        href: http://localhost:3001
+        href: http://kuma.localhost
         description: Service monitoring
         siteMonitor: http://uptime-kuma:3001
         widget:
@@ -12,6 +12,6 @@
 - Tools:
     - IT-Tools:
         icon: it-tools.png
-        href: http://localhost:8080
+        href: http://tools.localhost
         description: Sysadmin utilities
         siteMonitor: http://it-tools:80

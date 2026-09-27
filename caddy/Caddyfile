@@ -1,0 +1,11 @@
+http://home.localhost {
+	reverse_proxy homepage:3000
+}
+
+http://kuma.localhost {
+	reverse_proxy uptime-kuma:3001
+}
+
+http://tools.localhost {
+	reverse_proxy it-tools:80
+}
