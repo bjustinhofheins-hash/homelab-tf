@@ -7,7 +7,7 @@ output "homepage_url" {
 }
 
 output "container_id" {
-  value = docker_container.uptime_kuma.id
+  value = module.uptime_kuma.container_id
 }
 
 output "network_name" {
