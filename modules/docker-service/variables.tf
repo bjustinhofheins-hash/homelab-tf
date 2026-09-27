@@ -14,8 +14,9 @@ variable "internal_port" {
 }
 
 variable "external_port" {
-  description = "Host port, bound to 127.0.0.1"
+  description = "Host port, bound to 127.0.0.1. Leave null to publish no port (reach it through the proxy)."
   type        = number
+  default     = null
 }
 
 variable "network_name" {

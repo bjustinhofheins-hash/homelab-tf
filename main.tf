@@ -21,46 +21,8 @@ resource "docker_volume" "uptime_kuma_data" {
   name = "uptime-kuma-data"
 }
 
-module "uptime_kuma" {
-  source = "./modules/docker-service"
+# ---------- Reverse proxy (the only published port) ----------
 
-  name          = "uptime-kuma"
-  image         = "louislam/uptime-kuma:${var.uptime_kuma_tag}"
-  internal_port = 3001
-  external_port = var.uptime_kuma_port
-  network_name  = docker_network.homelab.name
-
-  volumes = [{
-    volume_name    = docker_volume.uptime_kuma_data.name
-    container_path = "/app/data"
-  }]
-}
-
-module "homepage" {
-  source = "./modules/docker-service"
-
-  name          = "homepage"
-  image         = "ghcr.io/gethomepage/homepage:latest"
-  internal_port = 3000
-  external_port = var.homepage_port
-  network_name  = docker_network.homelab.name
-
-  env = ["HOMEPAGE_ALLOWED_HOSTS=localhost:${var.homepage_port},home.localhost"]
-
-  volumes = [{
-    host_path      = abspath("${path.module}/homepage-config")
-    container_path = "/app/config"
-  }]
-}
-module "it_tools" {
-  source = "./modules/docker-service"
-
-  name          = "it-tools"
-  image         = "corentinth/it-tools:latest"
-  internal_port = 80
-  external_port = var.it_tools_port
-  network_name  = docker_network.homelab.name
-}
 module "caddy" {
   source = "./modules/docker-service"
 
@@ -75,6 +37,48 @@ module "caddy" {
     container_path = "/etc/caddy"
   }]
 }
+
+# ---------- Apps (reachable only through Caddy) ----------
+
+module "uptime_kuma" {
+  source = "./modules/docker-service"
+
+  name          = "uptime-kuma"
+  image         = "louislam/uptime-kuma:${var.uptime_kuma_tag}"
+  internal_port = 3001
+  network_name  = docker_network.homelab.name
+
+  volumes = [{
+    volume_name    = docker_volume.uptime_kuma_data.name
+    container_path = "/app/data"
+  }]
+}
+
+module "homepage" {
+  source = "./modules/docker-service"
+
+  name          = "homepage"
+  image         = "ghcr.io/gethomepage/homepage:latest"
+  internal_port = 3000
+  network_name  = docker_network.homelab.name
+
+  env = ["HOMEPAGE_ALLOWED_HOSTS=home.localhost"]
+
+  volumes = [{
+    host_path      = abspath("${path.module}/homepage-config")
+    container_path = "/app/config"
+  }]
+}
+
+module "it_tools" {
+  source = "./modules/docker-service"
+
+  name          = "it-tools"
+  image         = "corentinth/it-tools:latest"
+  internal_port = 80
+  network_name  = docker_network.homelab.name
+}
+
 # Tell Terraform these resources moved into modules (don't recreate them)
 moved {
   from = docker_image.uptime_kuma

@@ -17,10 +17,14 @@ resource "docker_container" "this" {
   restart = "unless-stopped"
   env     = var.env
 
-  ports {
-    internal = var.internal_port
-    external = var.external_port
-    ip       = "127.0.0.1"
+  # Publish a host port only if one was given
+  dynamic "ports" {
+    for_each = var.external_port == null ? [] : [var.external_port]
+    content {
+      internal = var.internal_port
+      external = ports.value
+      ip       = "127.0.0.1"
+    }
   }
 
   dynamic "volumes" {
