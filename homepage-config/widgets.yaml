@@ -1,12 +1,25 @@
----
-# For configuration options and examples, please see:
-# https://gethomepage.dev/configs/info-widgets/
-
 - resources:
+    label: JLab
     cpu: true
     memory: true
     disk: /
+    uptime: true
+
+- datetime:
+    text_size: xl
+    format:
+      dateStyle: long
+      timeStyle: short
+      hour12: true
+
+- openmeteo:
+    label: Salt Lake City
+    latitude: 40.76
+    longitude: -111.89
+    timezone: America/Denver
+    units: imperial
+    cache: 5
 
 - search:
-    provider: duckduckgo
+    provider: google
     target: _blank
