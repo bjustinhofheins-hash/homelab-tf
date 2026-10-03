@@ -12,10 +12,12 @@ resource "docker_image" "this" {
 }
 
 resource "docker_container" "this" {
-  name    = var.name
-  image   = docker_image.this.image_id
-  restart = "unless-stopped"
-  env     = var.env
+  name     = var.name
+  image    = docker_image.this.image_id
+  restart  = "unless-stopped"
+  env      = var.env
+  command  = var.command
+  pid_mode = var.pid_mode
 
   # Publish a host port only if one was given
   dynamic "ports" {
@@ -33,6 +35,7 @@ resource "docker_container" "this" {
       container_path = volumes.value.container_path
       volume_name    = volumes.value.volume_name
       host_path      = volumes.value.host_path
+      read_only      = volumes.value.read_only
     }
   }
 

@@ -30,12 +30,25 @@ variable "env" {
   default     = []
 }
 
+variable "command" {
+  description = "Override the image's default command/arguments. Null keeps the image default."
+  type        = list(string)
+  default     = null
+}
+
+variable "pid_mode" {
+  description = "Set to \"host\" to share the host's process namespace. Null keeps the container isolated."
+  type        = string
+  default     = null
+}
+
 variable "volumes" {
   description = "Mounts: set volume_name OR host_path, plus container_path"
   type = list(object({
     container_path = string
     volume_name    = optional(string)
     host_path      = optional(string)
+    read_only      = optional(bool, false)
   }))
   default = []
 }

@@ -99,3 +99,81 @@ moved {
   from = docker_container.homepage
   to   = module.homepage.docker_container.this
 }
+
+# ---------- Monitoring ----------
+
+resource "docker_volume" "prometheus_data" {
+  name = "prometheus-data"
+}
+
+resource "docker_volume" "grafana_data" {
+  name = "grafana-data"
+}
+
+module "prometheus" {
+  source = "./modules/docker-service"
+
+  name          = "prometheus"
+  image         = "prom/prometheus:latest"
+  internal_port = 9090
+  network_name  = docker_network.homelab.name
+
+  command = [
+    "--config.file=/etc/prometheus/prometheus.yml",
+    "--storage.tsdb.path=/prometheus",
+    "--storage.tsdb.retention.time=15d",
+  ]
+
+  volumes = [
+    {
+      host_path      = abspath("${path.module}/prometheus")
+      container_path = "/etc/prometheus"
+      read_only      = true
+    },
+    {
+      volume_name    = docker_volume.prometheus_data.name
+      container_path = "/prometheus"
+    },
+  ]
+}
+
+module "node_exporter" {
+  source = "./modules/docker-service"
+
+  name          = "node-exporter"
+  image         = "prom/node-exporter:latest"
+  internal_port = 9100
+  network_name  = docker_network.homelab.name
+  pid_mode      = "host"
+  command       = ["--path.rootfs=/host"]
+
+  # Read-only view of the whole host filesystem, so it can report disk usage
+  volumes = [{
+    host_path      = "/"
+    container_path = "/host"
+    read_only      = true
+  }]
+}
+
+module "grafana" {
+  source = "./modules/docker-service"
+
+  name          = "grafana"
+  image         = "grafana/grafana:latest"
+  internal_port = 3000
+  network_name  = docker_network.homelab.name
+
+  env = ["GF_SERVER_ROOT_URL=http://grafana.localhost"]
+
+  volumes = [
+    {
+      volume_name    = docker_volume.grafana_data.name
+      container_path = "/var/lib/grafana"
+    },
+    {
+      host_path      = abspath("${path.module}/grafana/provisioning")
+      container_path = "/etc/grafana/provisioning"
+      read_only      = true
+    },
+  ]
+}
