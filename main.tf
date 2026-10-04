@@ -257,3 +257,33 @@ module "alloy" {
     },
   ]
 }
+
+# ---------- Notifications ----------
+
+resource "docker_volume" "ntfy_cache" {
+  name = "ntfy-cache"
+}
+
+module "ntfy" {
+  source = "./modules/docker-service"
+
+  name          = "ntfy"
+  image         = "binwiederhier/ntfy:latest"
+  internal_port = 80
+  external_port = 8090 # bound to 127.0.0.1, for tailscale serve
+  network_name  = docker_network.homelab.name
+
+  command = ["serve"]
+
+  volumes = [
+    {
+      host_path      = abspath("${path.module}/ntfy")
+      container_path = "/etc/ntfy"
+      read_only      = true
+    },
+    {
+      volume_name    = docker_volume.ntfy_cache.name
+      container_path = "/var/cache/ntfy"
+    },
+  ]
+}

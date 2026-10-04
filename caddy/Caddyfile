@@ -21,3 +21,7 @@ http://prometheus.localhost {
 http://alloy.localhost {
 	reverse_proxy alloy:12345
 }
+
+http://ntfy.localhost {
+	reverse_proxy ntfy:80
+}

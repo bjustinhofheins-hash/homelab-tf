@@ -1,0 +1,19 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: ntfy
+    receivers:
+      - uid: ntfy-homelab
+        type: webhook
+        settings:
+          url: http://ntfy:80/homelab-alerts?template=grafana
+          httpMethod: POST
+
+policies:
+  - orgId: 1
+    receiver: ntfy
+    group_by: ["grafana_folder", "alertname"]
+    group_wait: 30s      # wait briefly to batch related alerts into one push
+    group_interval: 5m   # minimum gap between updates for the same group
+    repeat_interval: 4h  # re-notify every 4h while still firing

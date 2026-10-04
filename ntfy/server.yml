@@ -1,0 +1,13 @@
+# The address your phone uses (through Tailscale)
+base-url: "https://jlab.tail04c949.ts.net"
+
+# Required for iPhone: ntfy.sh relays a tiny "new message" wake-up to Apple's
+# push service. The alert content itself stays on this server.
+upstream-base-url: "https://ntfy.sh"
+
+listen-http: ":80"
+behind-proxy: true
+
+# Keep messages on disk so the phone can fetch them after a wake-up
+cache-file: "/var/cache/ntfy/cache.db"
+cache-duration: "24h"
