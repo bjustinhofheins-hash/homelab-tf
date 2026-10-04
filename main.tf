@@ -177,3 +177,25 @@ module "grafana" {
     },
   ]
 }
+
+module "cadvisor" {
+  source = "./modules/docker-service"
+
+  name          = "cadvisor"
+  image         = "ghcr.io/google/cadvisor:v0.60.5"
+  internal_port = 8080
+  network_name  = docker_network.homelab.name
+
+  command = [
+    "--docker_only=true",          # only report Docker containers, not every system process
+    "--housekeeping_interval=15s", # match Prometheus' scrape interval (cAdvisor is CPU-hungry by default)
+  ]
+
+  volumes = [
+    { host_path = "/",               container_path = "/rootfs",         read_only = true },
+    { host_path = "/var/run",        container_path = "/var/run",        read_only = true },
+    { host_path = "/sys",            container_path = "/sys",            read_only = true },
+    { host_path = "/var/lib/docker", container_path = "/var/lib/docker", read_only = true },
+    { host_path = "/dev/disk",       container_path = "/dev/disk",       read_only = true },
+  ]
+}
