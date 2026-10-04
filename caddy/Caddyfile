@@ -17,3 +17,7 @@ http://grafana.localhost {
 http://prometheus.localhost {
 	reverse_proxy prometheus:9090
 }
+
+http://alloy.localhost {
+	reverse_proxy alloy:12345
+}

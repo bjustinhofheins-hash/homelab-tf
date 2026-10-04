@@ -199,3 +199,61 @@ module "cadvisor" {
     { host_path = "/dev/disk",       container_path = "/dev/disk",       read_only = true },
   ]
 }
+
+# ---------- Logs ----------
+
+resource "docker_volume" "loki_data" {
+  name = "loki-data"
+}
+
+module "loki" {
+  source = "./modules/docker-service"
+
+  name          = "loki"
+  image         = "grafana/loki:3.7.8"
+  internal_port = 3100
+  network_name  = docker_network.homelab.name
+
+  command = ["-config.file=/etc/loki/loki-config.yaml"]
+
+  volumes = [
+    {
+      host_path      = abspath("${path.module}/loki")
+      container_path = "/etc/loki"
+      read_only      = true
+    },
+    {
+      volume_name    = docker_volume.loki_data.name
+      container_path = "/loki"
+    },
+  ]
+}
+
+module "alloy" {
+  source = "./modules/docker-service"
+
+  name          = "alloy"
+  image         = "grafana/alloy:v1.20.1"
+  internal_port = 12345
+  network_name  = docker_network.homelab.name
+
+  command = [
+    "run",
+    "--server.http.listen-addr=0.0.0.0:12345",
+    "--storage.path=/var/lib/alloy/data",
+    "/etc/alloy/config.alloy",
+  ]
+
+  volumes = [
+    {
+      host_path      = abspath("${path.module}/alloy")
+      container_path = "/etc/alloy"
+      read_only      = true
+    },
+    {
+      host_path      = "/var/run/docker.sock"
+      container_path = "/var/run/docker.sock"
+      read_only      = true
+    },
+  ]
+}
