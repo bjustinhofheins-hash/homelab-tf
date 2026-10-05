@@ -9,3 +9,9 @@ variable "network_name" {
   type        = string
   default     = "homelab"
 }
+
+variable "ntfy_grafana_token" {
+  description = "ntfy access token Grafana uses to publish alerts"
+  type        = string
+  sensitive   = true
+}

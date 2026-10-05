@@ -9,6 +9,8 @@ contactPoints:
         settings:
           url: http://ntfy:80/homelab-alerts?template=grafana
           httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: $NTFY_TOKEN
 
 policies:
   - orgId: 1

@@ -167,7 +167,7 @@ module "grafana" {
   internal_port = 3000
   network_name  = docker_network.homelab.name
 
-  env = ["GF_SERVER_ROOT_URL=https://jlab.tail04c949.ts.net:8443"]
+  env = ["GF_SERVER_ROOT_URL=https://jlab.tail04c949.ts.net:8443", "NTFY_TOKEN=${var.ntfy_grafana_token}"]
 
   volumes = [
     {

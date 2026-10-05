@@ -11,3 +11,7 @@ behind-proxy: true
 # Keep messages on disk so the phone can fetch them after a wake-up
 cache-file: "/var/cache/ntfy/cache.db"
 cache-duration: "24h"
+
+# Users and access control (stored in the same persistent volume)
+auth-file: "/var/cache/ntfy/user.db"
+auth-default-access: "deny-all"
