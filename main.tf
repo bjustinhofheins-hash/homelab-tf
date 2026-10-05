@@ -44,6 +44,7 @@ module "uptime_kuma" {
   source = "./modules/docker-service"
 
   name          = "uptime-kuma"
+  external_port = 8093 # for tailscale serve
   image         = "louislam/uptime-kuma:${var.uptime_kuma_tag}"
   internal_port = 3001
   network_name  = docker_network.homelab.name
@@ -75,6 +76,7 @@ module "it_tools" {
   source = "./modules/docker-service"
 
   name          = "it-tools"
+  external_port = 8094 # for tailscale serve
   image         = "corentinth/it-tools:latest"
   internal_port = 80
   network_name  = docker_network.homelab.name

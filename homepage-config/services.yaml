@@ -1,7 +1,13 @@
 - Monitoring:
+    - Grafana:
+        icon: grafana.png
+        href: https://jlab.tail04c949.ts.net:8443
+        description: Dashboards, logs, and alerts
+        siteMonitor: http://grafana:3000
+
     - Uptime Kuma:
         icon: uptime-kuma.png
-        href: http://kuma.localhost
+        href: https://jlab.tail04c949.ts.net:8444
         description: Service monitoring
         siteMonitor: http://uptime-kuma:3001
         widget:
@@ -12,6 +18,12 @@
 - Tools:
     - IT-Tools:
         icon: it-tools.png
-        href: http://tools.localhost
+        href: https://jlab.tail04c949.ts.net:8445
         description: Sysadmin utilities
         siteMonitor: http://it-tools:80
+
+    - ntfy:
+        icon: ntfy.png
+        href: https://jlab.tail04c949.ts.net
+        description: Alert notifications
+        siteMonitor: http://ntfy:80
