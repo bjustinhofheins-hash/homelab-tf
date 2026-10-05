@@ -58,11 +58,12 @@ module "homepage" {
   source = "./modules/docker-service"
 
   name          = "homepage"
+  external_port = 8092 # for tailscale serve
   image         = "ghcr.io/gethomepage/homepage:latest"
   internal_port = 3000
   network_name  = docker_network.homelab.name
 
-  env = ["HOMEPAGE_ALLOWED_HOSTS=home.localhost"]
+  env = ["HOMEPAGE_ALLOWED_HOSTS=home.localhost,jlab.tail04c949.ts.net:10000"]
 
   volumes = [{
     host_path      = abspath("${path.module}/homepage-config")
@@ -159,11 +160,12 @@ module "grafana" {
   source = "./modules/docker-service"
 
   name          = "grafana"
+  external_port = 8091 # for tailscale serve
   image         = "grafana/grafana:latest"
   internal_port = 3000
   network_name  = docker_network.homelab.name
 
-  env = ["GF_SERVER_ROOT_URL=http://grafana.localhost"]
+  env = ["GF_SERVER_ROOT_URL=https://jlab.tail04c949.ts.net:8443"]
 
   volumes = [
     {
@@ -192,11 +194,11 @@ module "cadvisor" {
   ]
 
   volumes = [
-    { host_path = "/",               container_path = "/rootfs",         read_only = true },
-    { host_path = "/var/run",        container_path = "/var/run",        read_only = true },
-    { host_path = "/sys",            container_path = "/sys",            read_only = true },
+    { host_path = "/", container_path = "/rootfs", read_only = true },
+    { host_path = "/var/run", container_path = "/var/run", read_only = true },
+    { host_path = "/sys", container_path = "/sys", read_only = true },
     { host_path = "/var/lib/docker", container_path = "/var/lib/docker", read_only = true },
-    { host_path = "/dev/disk",       container_path = "/dev/disk",       read_only = true },
+    { host_path = "/dev/disk", container_path = "/dev/disk", read_only = true },
   ]
 }
 

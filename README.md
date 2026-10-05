@@ -112,6 +112,8 @@ sudo dpkg-reconfigure -plow unattended-upgrades
 curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up
 sudo tailscale serve --bg http://127.0.0.1:8090   # publishes ntfy to the tailnet over HTTPS
+sudo tailscale serve --bg --https=8443 http://127.0.0.1:8091   # Grafana
+sudo tailscale serve --bg --https=10000 http://127.0.0.1:8092  # Homepage
 tailscale serve status
 ```
 
@@ -252,7 +254,7 @@ curl -d "test" http://127.0.0.1:8090/homelab-alerts
 - [x] Remote access: Tailscale
 - [x] Alerting: Grafana rules to ntfy push notifications, provisioned as code
 - [ ] Grafana dashboards provisioned as code
-- [ ] Other services over Tailscale (Grafana, Homepage) from the phone
+- [x] Grafana and Homepage over Tailscale
 - [ ] ntfy user authentication (defense in depth)
 - [ ] Remote state backend (MinIO, via a separate bootstrap stack)
 - [ ] Proxmox VMs with the `bpg/proxmox` provider
