@@ -214,7 +214,9 @@ Alerts are defined entirely in code under `grafana/provisioning/alerting/` and a
 
 **Manual test push:**
 ```bash
-curl -d "test" http://127.0.0.1:8090/homelab-alerts
+TOKEN=$(sed -E 's/.*"(.*)"/\1/' terraform.tfvars)
+curl -H "Authorization: Bearer $TOKEN" -d "test" http://127.0.0.1:8090/homelab-alerts
+unset TOKEN
 ```
 
 ## Config notes
@@ -255,6 +257,6 @@ curl -d "test" http://127.0.0.1:8090/homelab-alerts
 - [x] Alerting: Grafana rules to ntfy push notifications, provisioned as code
 - [ ] Grafana dashboards provisioned as code
 - [x] Grafana and Homepage over Tailscale
-- [ ] ntfy user authentication (defense in depth)
+- [x] ntfy user authentication (deny-all, write-only Grafana token)
 - [ ] Remote state backend (MinIO, via a separate bootstrap stack)
 - [ ] Proxmox VMs with the `bpg/proxmox` provider
