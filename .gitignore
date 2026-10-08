@@ -4,3 +4,4 @@
 *.tfvars
 crash.log
 homepage-config/logs/
+backend.hcl
