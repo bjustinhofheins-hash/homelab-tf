@@ -1,50 +1,56 @@
 # homelab-tf
 
-Terraform configuration for self-hosted services on my homelab, managed with the [kreuzwerker/docker](https://registry.terraform.io/providers/kreuzwerker/docker/latest) provider.
+Terraform configuration for self-hosted services on my homelab, managed with the [kreuzwerker/docker](https://registry.terraform.io/providers/kreuzwerker/docker/latest) provider. Terraform state is stored remotely in a self-hosted S3-compatible bucket ([Garage](https://garagehq.deuxfleurs.fr)) with state locking.
 
 ## Services
 
-| Service | URL | Purpose |
-|---------|-----|---------|
-| [Homepage](https://gethomepage.dev) | http://home.localhost | Dashboard with system stats, weather, and service status |
-| [Uptime Kuma](https://github.com/louislam/uptime-kuma) (v2) | http://kuma.localhost | Service uptime monitoring |
-| [IT-Tools](https://github.com/CorentinTh/it-tools) | http://tools.localhost | Browser-based sysadmin utilities |
-| [Grafana](https://grafana.com/oss/grafana/) | http://grafana.localhost | Dashboards, log search, and alerting |
-| [Prometheus](https://prometheus.io) | http://prometheus.localhost | Metrics collection and storage (15-day retention) |
-| [Grafana Alloy](https://grafana.com/oss/alloy/) | http://alloy.localhost | Collects container logs and ships them to Loki |
-| [ntfy](https://ntfy.sh) | http://ntfy.localhost · https://jlab.tail04c949.ts.net | Push notifications for alerts (phone via Tailscale) |
-| [Loki](https://grafana.com/oss/loki/) | — (internal) | Log storage (7-day retention) |
-| [node-exporter](https://github.com/prometheus/node_exporter) | — (internal) | Host metrics: CPU, memory, disk, load |
-| [cAdvisor](https://github.com/google/cadvisor) | — (internal) | Per-container CPU, memory, and network metrics |
-| [Caddy](https://caddyserver.com) | — | Reverse proxy routing `*.localhost` to each app |
+| Service | Laptop URL | Tailnet URL (phone, anywhere) | Purpose |
+|---------|-----------|-------------------------------|---------|
+| [Homepage](https://gethomepage.dev) | http://home.localhost | https://jlab.tail04c949.ts.net:10000 | Launcher dashboard with service status |
+| [Grafana](https://grafana.com/oss/grafana/) | http://grafana.localhost | https://jlab.tail04c949.ts.net:8443 | Dashboards, log search, and alerting |
+| [Uptime Kuma](https://github.com/louislam/uptime-kuma) (v2) | http://kuma.localhost | https://jlab.tail04c949.ts.net:8444 | Service uptime monitoring |
+| [IT-Tools](https://github.com/CorentinTh/it-tools) | http://tools.localhost | https://jlab.tail04c949.ts.net:8445 | Browser-based sysadmin utilities |
+| [ntfy](https://ntfy.sh) | http://ntfy.localhost | https://jlab.tail04c949.ts.net | Authenticated push notifications for alerts |
+| [Prometheus](https://prometheus.io) | http://prometheus.localhost | — | Metrics collection and storage (15-day retention) |
+| [Grafana Alloy](https://grafana.com/oss/alloy/) | http://alloy.localhost | — | Collects container logs and ships them to Loki |
+| [Loki](https://grafana.com/oss/loki/) | — (internal) | — | Log storage (7-day retention) |
+| [node-exporter](https://github.com/prometheus/node_exporter) | — (internal) | — | Host metrics: CPU, memory, disk, load |
+| [cAdvisor](https://github.com/google/cadvisor) | — (internal) | — | Per-container CPU, memory, and network metrics |
+| [Caddy](https://caddyserver.com) | — | — | Reverse proxy routing `*.localhost` to each app |
+| [Garage](https://garagehq.deuxfleurs.fr) | — | — | S3-compatible storage for Terraform state (separate `bootstrap/` stack) |
+
+Tailnet URLs work from any device on my Tailscale network, including the laptop itself, so Homepage tiles use them.
 
 ## Architecture
 
 ```
-browser ──> 127.0.0.1:80 ──> caddy ──┬──> homepage:3000
-                                     ├──> uptime-kuma:3001
-                                     ├──> it-tools:80
-                                     ├──> grafana:3000
-                                     ├──> prometheus:9090
-                                     ├──> alloy:12345
-                                     └──> ntfy:80
+Laptop browser ──> 127.0.0.1:80 ──> caddy ──> *.localhost routes ──> containers
+
+Tailnet devices ──> https://jlab.tail04c949.ts.net[:port] ──> tailscale serve ──┬──> 127.0.0.1:8090 ──> ntfy
+                                                                                 ├──> 127.0.0.1:8091 ──> grafana
+                                                                                 ├──> 127.0.0.1:8092 ──> homepage
+                                                                                 ├──> 127.0.0.1:8093 ──> uptime-kuma
+                                                                                 └──> 127.0.0.1:8094 ──> it-tools
 
 Metrics:  node-exporter:9100 ─┐
           cadvisor:8080 ──────┴──> prometheus ──> grafana
 
 Logs:     all containers ──> alloy ──> loki:3100 ──> grafana
 
-Alerts:   grafana rules ──> ntfy:80 ──> Apple push ──> iPhone
-          iPhone (Tailscale) ──> https://jlab.tail04c949.ts.net ──> tailscale serve ──> 127.0.0.1:8090 ──> ntfy
+Alerts:   grafana rules ──(token)──> ntfy:80 ──> Apple push ──> iPhone ──(login, over Tailscale)──> ntfy
 
-                        (homelab Docker network)
+State:    terraform (homelab-tf) ──> 127.0.0.1:3900 ──> garage ──> bucket terraform-state
 ```
 
-- Only two ports are published on the host, both bound to `127.0.0.1`:
-  - `80`: Caddy, for all `*.localhost` sites
-  - `8090`: ntfy, for `tailscale serve`
-- All containers share the `homelab` Docker network and reach each other by container name.
-- Browsers resolve `*.localhost` to the local machine, so no DNS setup is needed.
+- Every published port binds to `127.0.0.1`. Nothing listens on the LAN.
+
+  | Port | Container | Used by |
+  |------|-----------|---------|
+  | 80 | caddy | Laptop browser (`*.localhost`) |
+  | 8090–8094 | ntfy, grafana, homepage, uptime-kuma, it-tools | `tailscale serve` |
+  | 3900 | garage | Terraform S3 backend |
+
+- All `homelab-tf` containers share the `homelab` Docker network and reach each other by name. Garage uses its own `bootstrap` network on purpose; see [Remote state](#remote-state).
 - Containers restart automatically after a reboot (`unless-stopped`).
 
 ## Layout
@@ -52,42 +58,110 @@ Alerts:   grafana rules ──> ntfy:80 ──> Apple push ──> iPhone
 ```
 .
 ├── main.tf                    # Provider, network, volumes, service modules
-├── variables.tf               # Image tag, network name
+├── backend.tf                 # S3 backend (Garage) — no secrets
+├── variables.tf               # Variables, incl. sensitive ntfy token
 ├── outputs.tf                 # Service URLs
 ├── caddy/Caddyfile            # Reverse proxy routes
-├── homepage-config/           # Homepage YAML config
+├── homepage-config/           # Homepage YAML config (tiles use tailnet URLs)
 ├── prometheus/prometheus.yml  # Scrape targets
 ├── grafana/provisioning/
 │   ├── datasources/           # Prometheus (fixed UID) and Loki
-│   └── alerting/              # ntfy contact point, notification policy, alert rules
+│   ├── alerting/              # ntfy contact point, notification policy, alert rules
+│   └── dashboards/            # Dashboard provider + JSON (Node Exporter Full)
 ├── loki/loki-config.yaml      # Single-node Loki, filesystem storage, retention
 ├── alloy/config.alloy         # Log pipeline: discover containers -> label -> ship to Loki
-├── ntfy/server.yml            # ntfy server config (base URL, iOS upstream, cache)
+├── ntfy/server.yml            # ntfy config: base URL, iOS upstream, cache, auth
+├── bootstrap/                 # Separate stack: Garage (holds this stack's state)
+│   ├── main.tf
+│   └── garage.toml
 └── modules/
-    └── docker-service/        # Reusable module: image + container + network + mounts + optional port
+    └── docker-service/        # Reusable module, used by both stacks
 ```
+
+**Not in git (gitignored, local only):**
+
+| File | Contains |
+|------|----------|
+| `terraform.tfvars` | `ntfy_grafana_token` |
+| `backend.hcl` | Garage access key for the S3 backend |
+| `bootstrap/terraform.tfvars` | Garage RPC secret |
+| `bootstrap/terraform.tfstate` | Bootstrap stack state (local by design) |
 
 ## Requirements
 
-- Terraform >= 1.5
+- Terraform >= 1.10 (S3 backend `use_lockfile`)
 - Docker 25 or newer, with the current user in the `docker` group
-- Port 80 and 8090 free on the host
+- Ports 80, 3900, and 8090–8094 free on the host
 - Tailscale (see [Host setup](#host-setup-not-managed-by-terraform))
 
 ## Usage
 
+Day to day:
+
 ```bash
-terraform init
+terraform plan
 terraform apply
 ```
 
-Run `terraform init` again whenever a new `module` block is added.
+Run `terraform init` again whenever a new `module` block is added. Because the backend needs credentials, any `init` uses:
+
+```bash
+terraform init -backend-config=backend.hcl
+```
 
 To tear everything down (this also deletes the Uptime Kuma, Prometheus, Grafana, Loki, and ntfy data volumes):
 
 ```bash
 terraform destroy
 ```
+
+## Remote state
+
+`homelab-tf` stores its state in Garage, an S3-compatible object store, instead of a local `terraform.tfstate`.
+
+| Setting | Value |
+|---------|-------|
+| Bucket | `terraform-state` |
+| Key | `homelab-tf/terraform.tfstate` |
+| Endpoint | `http://127.0.0.1:3900` |
+| Locking | `use_lockfile = true` (lock object in the bucket) |
+| Credentials | Garage key `homelab-tf`, in `backend.hcl` |
+
+**Why a separate `bootstrap/` stack?** The thing that stores state can't store its own state. If Garage were managed by `homelab-tf`, breaking or destroying that stack would take away the storage holding its state. So Garage lives in `bootstrap/` with plain local state, its own Docker network, and no dependencies on `homelab-tf`.
+
+**Bootstrap stack:**
+```bash
+cd bootstrap
+terraform init
+terraform apply
+docker exec garage /garage status
+```
+
+**Recreating the bucket and key** (e.g. on a new machine):
+```bash
+docker exec garage /garage bucket create terraform-state
+docker exec garage /garage key create homelab-tf
+docker exec garage /garage bucket allow --read --write --owner terraform-state --key homelab-tf
+```
+Then put the Key ID and secret in `backend.hcl`:
+```hcl
+access_key = "GK..."
+secret_key = "..."
+```
+
+**Show the key again:** `docker exec garage /garage key info homelab-tf --show-secret`
+
+**Backups:** Garage has no bucket versioning, so there is no state history. Take a dated copy before big changes:
+```bash
+mkdir -p ~/tfstate-backups
+terraform state pull > ~/tfstate-backups/homelab-tf-$(date +%F).tfstate
+cp bootstrap/terraform.tfstate ~/tfstate-backups/bootstrap-$(date +%F).tfstate
+chmod 600 ~/tfstate-backups/*
+```
+
+**Lock demo:** run `terraform apply` in one terminal and leave it at the prompt; `terraform plan` in a second terminal fails with "Error acquiring the state lock".
+
+**Limitation:** Garage runs on the same disk as everything else, so this protects against config mistakes and concurrent runs but not disk failure. Moving Garage to a separate machine is on the roadmap.
 
 ## Host setup (not managed by Terraform)
 
@@ -111,15 +185,17 @@ sudo dpkg-reconfigure -plow unattended-upgrades
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh
 sudo tailscale up
-sudo tailscale serve --bg http://127.0.0.1:8090   # publishes ntfy to the tailnet over HTTPS
+sudo tailscale serve --bg http://127.0.0.1:8090                # ntfy
 sudo tailscale serve --bg --https=8443 http://127.0.0.1:8091   # Grafana
 sudo tailscale serve --bg --https=10000 http://127.0.0.1:8092  # Homepage
+sudo tailscale serve --bg --https=8444 http://127.0.0.1:8093   # Uptime Kuma
+sudo tailscale serve --bg --https=8445 http://127.0.0.1:8094   # IT-Tools
 tailscale serve status
 ```
 
 In the Tailscale admin console: MagicDNS on, HTTPS certificates enabled, key expiry disabled for `jlab`.
 
-To stop serving ntfy: `sudo tailscale serve --https=443 off`
+To stop serving something: `sudo tailscale serve --https=<port> off`
 
 ## Adding a service
 
@@ -147,12 +223,14 @@ http://example.localhost {
 **3. Init, apply, and reload Caddy:**
 
 ```bash
-terraform init
+terraform init -backend-config=backend.hcl
 terraform apply
 docker exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
-**4. (Optional) Add a tile to `homepage-config/services.yaml`.** Use `http://example.localhost` for `href`, and `http://example:80` for `siteMonitor`.
+**4. (Optional) Put it on the tailnet:** add `external_port = <free 809x port>` to the module, apply, then `sudo tailscale serve --bg --https=<tailnet port> http://127.0.0.1:<809x port>`.
+
+**5. (Optional) Add a tile to `homepage-config/services.yaml`.** Use the tailnet URL for `href` and the container name for `siteMonitor` (e.g. `http://example:80`).
 
 New containers show up in Loki automatically; Alloy discovers them within about a minute.
 
@@ -176,12 +254,14 @@ New containers show up in Loki automatically; Alloy discovers them within about 
 |------|---------|-------------|
 | `uptime_kuma_tag` | `2` | Uptime Kuma image tag |
 | `network_name` | `homelab` | Shared Docker network name |
+| `ntfy_grafana_token` | — (sensitive, set in `terraform.tfvars`) | ntfy token Grafana uses to publish alerts |
 
 ## Monitoring and logs
 
-**Grafana dashboards**
-- *Node Exporter Full* (ID 1860): host CPU, memory, disk, load
-- Imported dashboards live in Grafana's database, not in this repo
+**Grafana dashboards** are provisioned from `grafana/provisioning/dashboards/json/` into the **Homelab** folder and are read-only in the UI.
+- *Node Exporter Full*: host CPU, memory, disk, load
+
+To change a dashboard: edit it in a scratch copy in the UI, export as JSON (with "export for sharing externally" **off**), replace the file, and `docker restart grafana`.
 
 **Useful queries** (Grafana → Explore)
 
@@ -204,9 +284,26 @@ Alerts are defined entirely in code under `grafana/provisioning/alerting/` and a
 | Memory pressure | memory usage above 90% | 5m |
 | CPU pegged | CPU usage above 90% | 10m |
 
-**Delivery:** Grafana sends a webhook to `http://ntfy:80/homelab-alerts?template=grafana`. ntfy's built-in `grafana` template formats it, and the ntfy iPhone app (subscribed to `homelab-alerts` on `https://jlab.tail04c949.ts.net`) receives it as a push notification. For iOS, ntfy relays only a wake-up signal through ntfy.sh to Apple; the alert content is fetched from this server over Tailscale.
+**Delivery:** Grafana sends a webhook to `http://ntfy:80/homelab-alerts?template=grafana`, authenticated with a bearer token. ntfy's built-in `grafana` template formats it, and the ntfy iPhone app (subscribed to `homelab-alerts` on `https://jlab.tail04c949.ts.net`, logged in as `justin`) receives it as a push notification. For iOS, ntfy relays only a wake-up signal through ntfy.sh to Apple; the alert content is fetched from this server over Tailscale.
 
 **Notification policy:** alerts are grouped by folder and rule name, sent after 30s, and repeated every 4h while still firing. A resolved notification is sent when the condition clears.
+
+**ntfy access control** (`auth-default-access: deny-all`):
+
+| User | Role | Used by |
+|------|------|---------|
+| `justin` | admin | iPhone app |
+| `grafana` | write-only on `homelab-alerts`, via token | Grafana contact point |
+
+The token reaches Grafana as `terraform.tfvars` → Terraform variable → `NTFY_TOKEN` container env → `$NTFY_TOKEN` in the provisioning file. It is never in git, but it is in Terraform state.
+
+Manage users and tokens:
+```bash
+docker exec -it ntfy ntfy user add <name>
+docker exec ntfy ntfy access <user> <topic> <read-write|read-only|write-only>
+docker exec ntfy ntfy token add <user>
+docker exec ntfy ntfy token list <user>
+```
 
 **Changing a rule:** edit `grafana/provisioning/alerting/rules.yml`, then `docker restart grafana`.
 
@@ -219,15 +316,18 @@ curl -H "Authorization: Bearer $TOKEN" -d "test" http://127.0.0.1:8090/homelab-a
 unset TOKEN
 ```
 
+**iOS gotcha:** after adding a user in the ntfy app, delete and re-add the subscription so it uses the login.
+
 ## Config notes
 
 - **Prometheus** re-reads `prometheus.yml` on a reload signal: `docker kill -s HUP prometheus`
 - **Grafana** reads provisioning files only at startup. After editing anything in `grafana/provisioning/`, run `docker restart grafana`. A bad provisioning file stops Grafana from starting; check `docker logs grafana`.
 - **Grafana** Prometheus data source has a fixed UID (`prometheus`) so alert rules survive a rebuild.
-- **Grafana** takes a minute or two to start on first boot while it builds its database.
+- **Grafana** `GF_SERVER_ROOT_URL` is the tailnet URL, so links in alerts open on the phone.
+- **Grafana** takes up to a minute to start; Caddy returns 502 until it's ready.
 - **Grafana** admin password can be reset with `docker exec -it grafana grafana cli admin reset-admin-password '<new>'`.
 - **Homepage** runs as root, so files it creates in `homepage-config/` are root-owned. Take them back with `sudo chown -R $USER:$USER homepage-config`.
-- **Homepage** only accepts requests for hosts listed in `HOMEPAGE_ALLOWED_HOSTS` (set to `home.localhost`).
+- **Homepage** only accepts hosts listed in `HOMEPAGE_ALLOWED_HOSTS` (`home.localhost` and the tailnet host with port).
 - **Caddy** mounts the whole `caddy/` folder rather than the single file, so edits are always picked up after a reload.
 - **Debugging tip:** when a container lacks the tools you need, run a throwaway one on the same network, e.g. `docker run --rm --network homelab curlimages/curl -s http://loki:3100/ready`.
 
@@ -235,13 +335,15 @@ unset TOKEN
 
 - Nothing is reachable from the LAN. All published ports bind to `127.0.0.1`, and UFW denies all incoming traffic except from the Tailscale interface.
 - No SSH server is installed.
-- ntfy is the only service exposed to the tailnet (via `tailscale serve`, HTTPS, tailnet-only). It has no login of its own; Tailscale is the access control.
+- Grafana, Homepage, Uptime Kuma, IT-Tools, and ntfy are exposed to the tailnet only, over HTTPS via `tailscale serve`.
+- ntfy denies access by default; the phone uses an admin login and Grafana a write-only token.
+- Secrets (ntfy token, Garage key, Garage RPC secret) are kept in gitignored files with `chmod 600` and passed in as sensitive variables or env vars.
+- Terraform state (which contains the ntfy token) lives in Garage, not in the project folder.
 - **cAdvisor and Alloy mount the Docker socket.** Mounting it read-only does not limit what the API allows, so both effectively have full control of Docker. This is the standard trade-off for container metrics and log collection; no other container has socket access.
 - node-exporter has a read-only view of the host filesystem and shares the host process namespace.
-- Prometheus, Loki, and Alloy have no authentication; they are reachable only through localhost or the Docker network.
+- Prometheus, Loki, Alloy, and Garage have no authentication beyond localhost/Docker-network isolation (Garage S3 requires its access key).
 - Uptime Kuma has 2FA enabled.
 - Automatic security updates are enabled on the host.
-- State is stored locally and excluded from git.
 
 ## Roadmap
 
@@ -255,8 +357,11 @@ unset TOKEN
 - [x] Host hardening: UFW, unattended-upgrades
 - [x] Remote access: Tailscale
 - [x] Alerting: Grafana rules to ntfy push notifications, provisioned as code
-- [ ] Grafana dashboards provisioned as code
-- [x] Grafana and Homepage over Tailscale
+- [x] Grafana dashboards provisioned as code
+- [x] Grafana, Homepage, Uptime Kuma, IT-Tools over Tailscale; Homepage as launcher
 - [x] ntfy user authentication (deny-all, write-only Grafana token)
-- [ ] Remote state backend (MinIO, via a separate bootstrap stack)
+- [x] Remote state: Garage S3 backend with locking, via bootstrap stack
+- [ ] Move Garage (state) to a separate always-on machine
+- [ ] Proxmox on the desktop ENVY (RAM + SSD upgrade first)
 - [ ] Proxmox VMs with the `bpg/proxmox` provider
+- [ ] k3s cluster
