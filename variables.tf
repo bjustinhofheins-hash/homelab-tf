@@ -15,3 +15,21 @@ variable "ntfy_grafana_token" {
   type        = string
   sensitive   = true
 }
+
+variable "linkstack_tag" {
+  description = "LinkStack image tag"
+  type        = string
+  default     = "latest"
+}
+
+variable "cloudflared_tag" {
+  description = "cloudflared image tag"
+  type        = string
+  default     = "latest"
+}
+
+variable "cloudflared_tunnel_token" {
+  description = "Token for the jlab Cloudflare Tunnel"
+  type        = string
+  sensitive   = true
+}

@@ -18,6 +18,8 @@ Terraform configuration for self-hosted services on my homelab, managed with the
 | [cAdvisor](https://github.com/google/cadvisor) | — (internal) | — | Per-container CPU, memory, and network metrics |
 | [Caddy](https://caddyserver.com) | — | — | Reverse proxy routing `*.localhost` to each app |
 | [Garage](https://garagehq.deuxfleurs.fr) | — | — | S3-compatible storage for Terraform state (separate `bootstrap/` stack) |
+| [LinkStack](https://linkstack.org) | http://127.0.0.1:8190 | — (public: https://links.jetsammusic.com) | Link-in-bio page, the only internet-facing service |
+| [cloudflared](https://github.com/cloudflare/cloudflared) | — (internal) | — | Cloudflare Tunnel connector for LinkStack |
 
 Tailnet URLs work from any device on my Tailscale network, including the laptop itself, so Homepage tiles use them.
 
@@ -40,17 +42,20 @@ Logs:     all containers ──> alloy ──> loki:3100 ──> grafana
 Alerts:   grafana rules ──(token)──> ntfy:80 ──> Apple push ──> iPhone ──(login, over Tailscale)──> ntfy
 
 State:    terraform (homelab-tf) ──> 127.0.0.1:3900 ──> garage ──> bucket terraform-state
+
+Public:   visitor ──HTTPS──> Cloudflare ──tunnel──> cloudflared ──> linkstack:80   (public network)
 ```
 
-- Every published port binds to `127.0.0.1`. Nothing listens on the LAN.
+- Every published port binds to `127.0.0.1`. No container listens on the LAN.
 
   | Port | Container | Used by |
   |------|-----------|---------|
   | 80 | caddy | Laptop browser (`*.localhost`) |
   | 8090–8094 | ntfy, grafana, homepage, uptime-kuma, it-tools | `tailscale serve` |
   | 3900 | garage | Terraform S3 backend |
+  | 8190 | linkstack | Local admin access |
 
-- All `homelab-tf` containers share the `homelab` Docker network and reach each other by name. Garage uses its own `bootstrap` network on purpose; see [Remote state](#remote-state).
+- All `homelab-tf` containers share the `homelab` Docker network and reach each other by name, except LinkStack and cloudflared, which are isolated on the `public` network; see [Public access](#public-access-cloudflare-tunnel). Garage uses its own `bootstrap` network on purpose; see [Remote state](#remote-state).
 - Containers restart automatically after a reboot (`unless-stopped`).
 
 ## Layout
@@ -255,6 +260,9 @@ New containers show up in Loki automatically; Alloy discovers them within about 
 | `uptime_kuma_tag` | `2` | Uptime Kuma image tag |
 | `network_name` | `homelab` | Shared Docker network name |
 | `ntfy_grafana_token` | — (sensitive, set in `terraform.tfvars`) | ntfy token Grafana uses to publish alerts |
+| `linkstack_tag` | `latest` | LinkStack image tag |
+| `cloudflared_tag` | `latest` | cloudflared image tag |
+| `cloudflared_tunnel_token` | — (sensitive, set in `terraform.tfvars`) | Token for the `jlab` Cloudflare Tunnel |
 
 ## Monitoring and logs
 
@@ -318,6 +326,19 @@ unset TOKEN
 
 **iOS gotcha:** after adding a user in the ntfy app, delete and re-add the subscription so it uses the login.
 
+## Public access (Cloudflare Tunnel)
+
+`links.jetsammusic.com` is served from this machine without opening any inbound ports:
+
+    visitor --HTTPS--> Cloudflare --tunnel--> cloudflared --HTTP--> linkstack:80
+                                              (public network, same host)
+
+- **Tunnel:** `jlab`, managed in the Cloudflare Zero Trust dashboard. The connector runs as the `cloudflared` container using `cloudflared_tunnel_token` from `terraform.tfvars`.
+- **Route:** the tunnel's published application route maps `links.jetsammusic.com` to `http://linkstack:80`. Cloudflare created the DNS record for it.
+- **LinkStack** also publishes `127.0.0.1:8190` for local admin access. Its data (SQLite database, uploads, `.env`) lives in the `linkstack-data` volume.
+- **cloudflared metrics** are on port 2000 inside the `public` network (not published).
+- **DNS and email** for jetsammusic.com are managed in Cloudflare, outside this repo.
+
 ## Config notes
 
 - **Prometheus** re-reads `prometheus.yml` on a reload signal: `docker kill -s HUP prometheus`
@@ -331,14 +352,22 @@ unset TOKEN
 - **Caddy** mounts the whole `caddy/` folder rather than the single file, so edits are always picked up after a reload.
 - **Debugging tip:** when a container lacks the tools you need, run a throwaway one on the same network, e.g. `docker run --rm --network homelab curlimages/curl -s http://loki:3100/ready`.
 
+- **LinkStack** has two settings in `/htdocs/.env` (inside the `linkstack-data` volume) that aren't managed by Terraform. Re-apply them after a fresh install:
+  - `FORCE_HTTPS=true`: required behind the tunnel; without it, LinkStack builds `http://` URLs that the browser blocks, and parts of the dashboard never load.
+  - `HOME_URL="jetsam"`: makes the root URL show the link page instead of a login screen.
+  - Edit with `docker exec linkstack sed -i ...`, then `docker restart linkstack`.
+
 ## Security
 
-- Nothing is reachable from the LAN. All published ports bind to `127.0.0.1`, and UFW denies all incoming traffic except from the Tailscale interface.
+- All published ports bind to `127.0.0.1`. UFW denies incoming traffic except from the Tailscale interface and port 53317 (LocalSend, LAN file transfers; set up outside Terraform). The router has no port forwards.
 - No SSH server is installed.
 - Grafana, Homepage, Uptime Kuma, IT-Tools, and ntfy are exposed to the tailnet only, over HTTPS via `tailscale serve`.
+- **LinkStack is the only internet-facing service**, at `https://links.jetsammusic.com` through a Cloudflare Tunnel. The tunnel is outbound-only, so no inbound ports are opened.
+- LinkStack and cloudflared run on a separate `public` Docker network with no route to the `homelab` network, so a compromised LinkStack can't reach Prometheus, Loki, Garage or the other internal services.
+- LinkStack registration and email verification are off; the admin account is the only user. HTTP is redirected to HTTPS by a Cloudflare redirect rule.
 - ntfy denies access by default; the phone uses an admin login and Grafana a write-only token.
-- Secrets (ntfy token, Garage key, Garage RPC secret) are kept in gitignored files with `chmod 600` and passed in as sensitive variables or env vars.
-- Terraform state (which contains the ntfy token) lives in Garage, not in the project folder.
+- Secrets (ntfy token, Cloudflare tunnel token, Garage key, Garage RPC secret) are kept in gitignored files with `chmod 600` and passed in as sensitive variables or env vars.
+- Terraform state (which contains the ntfy and tunnel tokens) lives in Garage, not in the project folder.
 - **cAdvisor and Alloy mount the Docker socket.** Mounting it read-only does not limit what the API allows, so both effectively have full control of Docker. This is the standard trade-off for container metrics and log collection; no other container has socket access.
 - node-exporter has a read-only view of the host filesystem and shares the host process namespace.
 - Prometheus, Loki, Alloy, and Garage have no authentication beyond localhost/Docker-network isolation (Garage S3 requires its access key).
@@ -361,6 +390,10 @@ unset TOKEN
 - [x] Grafana, Homepage, Uptime Kuma, IT-Tools over Tailscale; Homepage as launcher
 - [x] ntfy user authentication (deny-all, write-only Grafana token)
 - [x] Remote state: Garage S3 backend with locking, via bootstrap stack
+- [x] Public link page: LinkStack at links.jetsammusic.com via Cloudflare Tunnel, isolated network
+- [ ] Cloudflare Access (email one-time code) in front of LinkStack's admin and login pages
+- [ ] Pin `linkstack_tag` and `cloudflared_tag` to specific versions
+- [ ] Main site for jetsammusic.com on Cloudflare Pages, managed with the Cloudflare Terraform provider
 - [ ] Move Garage (state) to a separate always-on machine
 - [ ] Proxmox on the desktop ENVY (RAM + SSD upgrade first)
 - [ ] Proxmox VMs with the `bpg/proxmox` provider

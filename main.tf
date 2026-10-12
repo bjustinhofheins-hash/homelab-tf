@@ -291,3 +291,53 @@ module "ntfy" {
     },
   ]
 }
+
+# --- LinkStack (links.jetsammusic.com) ---
+
+resource "docker_volume" "linkstack_data" {
+  name = "linkstack-data"
+}
+
+module "linkstack" {
+  source = "./modules/docker-service"
+
+  name          = "linkstack"
+  image         = "linkstackorg/linkstack:${var.linkstack_tag}"
+  internal_port = 80
+  external_port = 8190 # local only, for the setup wizard and admin
+  network_name  = docker_network.public.name
+
+  env = [
+    "TZ=America/Denver",
+    "SERVER_ADMIN=booking@jetsammusic.com",
+    "HTTP_SERVER_NAME=links.jetsammusic.com",
+    "HTTPS_SERVER_NAME=links.jetsammusic.com",
+    "PHP_MEMORY_LIMIT=256M",
+    "UPLOAD_MAX_FILESIZE=8M",
+  ]
+
+  # Must be a named volume: an empty host folder would hide the app's files
+  volumes = [{
+    volume_name    = docker_volume.linkstack_data.name
+    container_path = "/htdocs"
+  }]
+}
+
+# --- Cloudflare Tunnel (jlab) ---
+
+module "cloudflared" {
+  source = "./modules/docker-service"
+
+  name          = "cloudflared"
+  image         = "cloudflare/cloudflared:${var.cloudflared_tag}"
+  internal_port = 2000 # metrics endpoint, not published
+  network_name  = docker_network.public.name
+
+  command = ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "run"]
+  env     = ["TUNNEL_TOKEN=${var.cloudflared_tunnel_token}"]
+}
+
+# Isolated network for internet-facing services (LinkStack + tunnel only)
+resource "docker_network" "public" {
+  name = "public"
+}
