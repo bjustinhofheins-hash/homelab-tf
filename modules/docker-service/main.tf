@@ -38,7 +38,13 @@ resource "docker_container" "this" {
       read_only      = volumes.value.read_only
     }
   }
-
+  dynamic "upload" {
+    for_each = var.uploads
+    content {
+      file    = upload.value.file
+      content = upload.value.content
+    }
+  }
   networks_advanced {
     name = var.network_name
   }

@@ -52,3 +52,12 @@ variable "volumes" {
   }))
   default = []
 }
+
+variable "uploads" {
+  description = "Files to write into the container at creation"
+  type = list(object({
+    file    = string
+    content = string
+  }))
+  default = []
+}

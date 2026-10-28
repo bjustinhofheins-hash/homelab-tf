@@ -321,6 +321,12 @@ module "linkstack" {
     volume_name    = docker_volume.linkstack_data.name
     container_path = "/htdocs"
   }]
+  # Mitigation for CVE-2026-115560 until PHP ships a fix
+  uploads = [{
+    file    = "/etc/php83/conf.d/99-upload-progress.ini"
+    content = "session.upload_progress.enabled = 0\n"
+  }]
+
 }
 
 # --- Cloudflare Tunnel (jlab) ---

@@ -25,7 +25,7 @@ variable "linkstack_tag" {
 variable "cloudflared_tag" {
   description = "cloudflared image tag"
   type        = string
-  default     = "latest"
+  default     = "2026.10.3"
 }
 
 variable "cloudflared_tunnel_token" {
