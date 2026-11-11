@@ -1,6 +1,11 @@
 # homelab-tf
 
-Terraform configuration for self-hosted services on my homelab, managed with the [kreuzwerker/docker](https://registry.terraform.io/providers/kreuzwerker/docker/latest) provider. Terraform state is stored remotely in a self-hosted S3-compatible bucket ([Garage](https://garagehq.deuxfleurs.fr)) with state locking.
+Terraform configuration for my homelab:
+
+- **Self-hosted services** on the Ubuntu laptop, managed with the [kreuzwerker/docker](https://registry.terraform.io/providers/kreuzwerker/docker/latest) provider (root stack).
+- **Proxmox VMs** on the desktop, managed with the [bpg/proxmox](https://registry.terraform.io/providers/bpg/proxmox/latest) provider ([`proxmox/`](proxmox/) stack). See [Proxmox VMs](#proxmox-vms-proxmox-stack).
+
+Terraform state for both is stored remotely in a self-hosted S3-compatible bucket ([Garage](https://garagehq.deuxfleurs.fr)) with state locking.
 
 ## Services
 
@@ -79,6 +84,11 @@ Public:   visitor ──HTTPS──> Cloudflare ──tunnel──> cloudflared 
 ├── bootstrap/                 # Separate stack: Garage (holds this stack's state)
 │   ├── main.tf
 │   └── garage.toml
+├── proxmox/                   # Separate stack: Proxmox VMs (bpg/proxmox), own state key
+│   ├── versions.tf / backend.tf / providers.tf / variables.tf
+│   ├── vms.tf                 # AD lab: AD-DC01 (110), WIN11-CL01 (120)
+│   ├── imports.tf             # import blocks used to adopt the hand-built VMs
+│   └── terraform.tfvars.example
 └── modules/
     └── docker-service/        # Reusable module, used by both stacks
 ```
@@ -91,6 +101,7 @@ Public:   visitor ──HTTPS──> Cloudflare ──tunnel──> cloudflared 
 | `backend.hcl` | Garage access key for the S3 backend |
 | `bootstrap/terraform.tfvars` | Garage RPC secret |
 | `bootstrap/terraform.tfstate` | Bootstrap stack state (local by design) |
+| `proxmox/terraform.tfvars` | Proxmox API token (`terraform@pve!homelab-tf=<secret>`) |
 
 ## Requirements
 
@@ -127,7 +138,7 @@ terraform destroy
 | Setting | Value |
 |---------|-------|
 | Bucket | `terraform-state` |
-| Key | `homelab-tf/terraform.tfstate` |
+| Key | `homelab-tf/terraform.tfstate` (root stack), `proxmox/terraform.tfstate` (`proxmox/` stack) |
 | Endpoint | `http://127.0.0.1:3900` |
 | Locking | `use_lockfile = true` (lock object in the bucket) |
 | Credentials | Garage key `homelab-tf`, in `backend.hcl` |
@@ -167,6 +178,69 @@ chmod 600 ~/tfstate-backups/*
 **Lock demo:** run `terraform apply` in one terminal and leave it at the prompt; `terraform plan` in a second terminal fails with "Error acquiring the state lock".
 
 **Limitation:** Garage runs on the same disk as everything else, so this protects against config mistakes and concurrent runs but not disk failure. Moving Garage to a separate machine is on the roadmap.
+
+## Proxmox VMs (`proxmox/` stack)
+
+The AD lab VMs on the Proxmox desktop (`pve`, `10.61.1.50`, Proxmox VE 9.2) are managed from [`proxmox/`](proxmox/).
+What runs *inside* them (domain promotion, OUs, users, GPOs) is managed by
+[ad-powershell-toolkit](https://github.com/bjustinhofheins-hash/ad-powershell-toolkit): Terraform owns the hardware,
+the toolkit owns the configuration.
+
+| VM | ID | Disk | Details |
+|----|----|------|---------|
+| `AD-DC01` | 110 | 40 GB, `local-lvm` (SSD) | Windows Server 2022, 2 vCPU / 4 GB, no ballooning, `prevent_destroy` |
+| `WIN11-CL01` | 120 | 64 GB, `vmdata` (1 TB HDD, LVM-thin) | Windows 11 Enterprise, 2 vCPU / 4 GB, vTPM 2.0 |
+
+Both are UEFI (OVMF, Secure Boot keys), q35, VirtIO SCSI and NIC, on the isolated `vmbr1` bridge (no physical port).
+
+**Separate stack, separate state.** `proxmox/` is its own root module with its own state key in the same Garage bucket,
+so a mistake in one stack can't touch the other's state. It reuses the root stack's Garage credentials:
+
+```bash
+cd proxmox
+terraform init -backend-config=../backend.hcl
+terraform plan
+```
+
+**Imported, not rebuilt.** The VMs were first built by hand with `qm create`, then adopted with `import` blocks
+([`imports.tf`](proxmox/imports.tf)). The config was generated with `terraform plan -generate-config-out`, cleaned up by hand,
+and adjusted until `terraform plan` reported **no changes**, proving the code describes the real VMs exactly.
+
+**Least-privilege API token.** Terraform authenticates as `terraform@pve` (a Proxmox-only user with no login) through the API token
+`terraform@pve!homelab-tf`, not as root. Its role, `TerraformProv`, holds only VM, datastore, and network-use privileges: no user,
+realm, permission, or system-modify rights. The token is in `proxmox/terraform.tfvars` (gitignored, `chmod 600`).
+
+```bash
+# Recreate on a fresh Proxmox host (privilege list checked against Proxmox VE 9: VM.Monitor no longer exists)
+pveum role add TerraformProv -privs "Datastore.Allocate,Datastore.AllocateSpace,Datastore.AllocateTemplate,Datastore.Audit,Pool.Audit,SDN.Use,Sys.Audit,VM.Allocate,VM.Audit,VM.Backup,VM.Clone,VM.Config.CDROM,VM.Config.CPU,VM.Config.Cloudinit,VM.Config.Disk,VM.Config.HWType,VM.Config.Memory,VM.Config.Network,VM.Config.Options,VM.Console,VM.GuestAgent.Audit,VM.Migrate,VM.PowerMgmt,VM.Snapshot,VM.Snapshot.Rollback"
+pveum user add terraform@pve --comment "Terraform (homelab-tf proxmox stack)"
+pveum aclmod / -user terraform@pve -role TerraformProv
+pveum user token add terraform@pve homelab-tf --privsep 0 --comment "homelab-tf"
+```
+
+Revoke if it leaks: `pveum user token remove terraform@pve homelab-tf`
+
+**Safety settings in [`vms.tf`](proxmox/vms.tf):**
+
+- `reboot_after_update = false`: hardware changes apply at the next reboot I choose, never in the middle of an apply.
+- `ignore_changes = [started]`: power state isn't Terraform's job; it won't start or stop VMs.
+- `prevent_destroy` on the DC: Terraform refuses any plan that would delete it.
+- CD-ROM drives are not managed. The import doesn't capture them, and adding a `cdrom` block would change the drives on running VMs
+  (the provider also supports only one). The ISOs stay attached as built; detach with `qm set <vmid> --ide2 none --ide0 none`.
+
+**Provider install workaround.** On this laptop, `terraform init` repeatedly timed out downloading the provider from GitHub's release
+storage, although `curl -4` fetched the same file in 0.2 s. The provider was downloaded and checksum-verified by hand into Terraform's
+implied local mirror, which `init` checks before the network:
+
+```bash
+V=0.111.1; Z=terraform-provider-proxmox_${V}_linux_amd64.zip
+B=https://github.com/bpg/terraform-provider-proxmox/releases/download/v$V
+D=~/.terraform.d/plugins/registry.terraform.io/bpg/proxmox
+mkdir -p "$D" && cd "$D" && curl -4 -fsSLO "$B/$Z" \
+  && curl -4 -fsSL "$B/terraform-provider-proxmox_${V}_SHA256SUMS" | grep " $Z\$" | sha256sum -c -
+```
+
+Repeat this for each provider upgrade (bump `V` and the `version` constraint in `versions.tf`).
 
 ## Host setup (not managed by Terraform)
 
@@ -395,6 +469,7 @@ unset TOKEN
 - [ ] Pin `linkstack_tag` and `cloudflared_tag` to specific versions
 - [ ] Main site for jetsammusic.com on Cloudflare Pages, managed with the Cloudflare Terraform provider
 - [ ] Move Garage (state) to a separate always-on machine
-- [ ] Proxmox on the desktop ENVY (RAM + SSD upgrade first)
-- [ ] Proxmox VMs with the `bpg/proxmox` provider
+- [x] Proxmox on the desktop ENVY (Proxmox VE 9.2; the 1 TB HDD added as LVM-thin VM storage)
+- [x] Proxmox VMs with the `bpg/proxmox` provider: AD lab VMs imported, least-privilege API token, `plan` shows no changes
+- [ ] Create new Proxmox VMs from Terraform (Windows template + clone) instead of importing
 - [ ] k3s cluster

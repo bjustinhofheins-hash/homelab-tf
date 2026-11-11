@@ -1,210 +1,142 @@
-# __generated__ by Terraform
-# Please review these resources and move them into your main configuration files.
+# AD lab VMs (homelab.local). Both were built with `qm create` and imported
+# (see imports.tf). What runs *inside* them is managed by ad-powershell-toolkit:
+# https://github.com/bjustinhofheins-hash/ad-powershell-toolkit
+#
+# Settings kept here are the ones that define the VM; provider defaults are left out.
+#
+# CD-ROM drives are deliberately not managed: the import doesn't capture them, and
+# adding a cdrom block would change the drives on running VMs. The install and
+# VirtIO ISOs stay attached as built; detach them by hand when no longer needed:
+#   qm set <vmid> --ide2 none --ide0 none
 
-# __generated__ by Terraform
-resource "proxmox_virtual_environment_vm" "win11_cl01" {
-  acpi                                 = true
-  bios                                 = "ovmf"
-  boot_order                           = ["scsi0", "ide2"]
-  delete_unreferenced_disks_on_destroy = true
-  description                          = null
-  hook_script_file_id                  = null
-  keyboard_layout                      = "en-us"
-  kvm_arguments                        = null
-  mac_addresses                        = ["BC:24:11:EF:2E:A7"]
-  machine                              = "pc-q35-11.1"
-  migrate                              = false
-  name                                 = "WIN11-CL01"
-  network_device = [{
-    bridge       = "vmbr1"
-    disconnected = false
-    enabled      = true
-    firewall     = false
-    mac_address  = "BC:24:11:EF:2E:A7"
-    model        = "virtio"
-    mtu          = 0
-    queues       = 0
-    rate_limit   = 0
-    trunks       = ""
-    vlan_id      = 0
-  }]
-  node_name           = "pve"
-  on_boot             = false
-  pool_id             = null
-  protection          = false
-  purge_on_destroy    = true
-  reboot              = false
-  reboot_after_update = true
-  scsi_hardware       = "virtio-scsi-single"
-  started             = false
-  stop_on_destroy     = false
-  tablet_device       = true
-  tags                = ["ad-lab"]
-  template            = false
-  timeout_clone       = 1800
-  timeout_create      = 1800
-  timeout_migrate     = 1800
-  timeout_reboot      = 1800
-  timeout_shutdown_vm = 1800
-  timeout_start_vm    = 1800
-  timeout_stop_vm     = 300
-  vm_id               = 120
+# ---------- Domain controller ----------
+
+resource "proxmox_virtual_environment_vm" "ad_dc01" {
+  name      = "AD-DC01"
+  node_name = var.node_name
+  vm_id     = 110
+  tags      = ["ad-lab"]
+
+  bios          = "ovmf"
+  machine       = "pc-q35-11.1"
+  scsi_hardware = "virtio-scsi-single"
+  boot_order    = ["scsi0", "ide2"]
+  on_boot       = false
+
+  # Hardware changes apply at the next reboot I choose, never mid-apply on the DC
+  reboot_after_update = false
+
+  operating_system {
+    type = "win11" # Proxmox uses this type for Server 2022 too
+  }
+
   agent {
     enabled = true
-    timeout = "15m"
-    trim    = false
-    type    = "virtio"
   }
+
   cpu {
-    affinity     = null
-    architecture = null
-    cores        = 2
-    flags        = []
-    hotplugged   = 0
-    limit        = 0
-    numa         = false
-    sockets      = 1
-    type         = "host"
-    units        = 0
+    type    = "host"
+    sockets = 1
+    cores   = 2
   }
-  disk {
-    aio               = "io_uring"
-    backup            = true
-    cache             = "none"
-    datastore_id      = "vmdata"
-    discard           = "on"
-    file_format       = "raw"
-    file_id           = null
-    import_from       = null
-    interface         = "scsi0"
-    iothread          = true
-    path_in_datastore = "vm-120-disk-1"
-    queues            = 0
-    replicate         = true
-    serial            = null
-    size              = 64
-    ssd               = false
-  }
-  efi_disk {
-    datastore_id      = "vmdata"
-    file_format       = "raw"
-    pre_enrolled_keys = true
-    type              = "4m"
-  }
+
   memory {
-    dedicated      = 4096
-    floating       = 0
-    hugepages      = null
-    keep_hugepages = false
-    shared         = 0
+    dedicated = 4096
+    floating  = 0 # no ballooning: a DC shouldn't have RAM taken away underneath it
   }
-  operating_system {
-    type = "win11"
+
+  efi_disk {
+    datastore_id      = "local-lvm"
+    file_format       = "raw"
+    type              = "4m"
+    pre_enrolled_keys = true
   }
-  tpm_state {
-    datastore_id = "vmdata"
-    version      = "v2.0"
+
+  disk {
+    datastore_id = "local-lvm" # SSD
+    interface    = "scsi0"
+    size         = 40
+    file_format  = "raw"
+    iothread     = true
+    discard      = "on"
+    ssd          = true
+  }
+
+  network_device {
+    bridge      = "vmbr1" # isolated lab bridge, no uplink
+    model       = "virtio"
+    mac_address = "BC:24:11:B5:B9:69"
+  }
+
+  lifecycle {
+    prevent_destroy = true      # Terraform refuses any plan that would delete the DC
+    ignore_changes  = [started] # power state is not Terraform's job
   }
 }
 
-# __generated__ by Terraform
-resource "proxmox_virtual_environment_vm" "ad_dc01" {
-  acpi                                 = true
-  bios                                 = "ovmf"
-  boot_order                           = ["scsi0", "ide2"]
-  delete_unreferenced_disks_on_destroy = true
-  description                          = null
-  hook_script_file_id                  = null
-  keyboard_layout                      = "en-us"
-  kvm_arguments                        = null
-  mac_addresses                        = ["BC:24:11:B5:B9:69", ""]
-  machine                              = "pc-q35-11.1"
-  migrate                              = false
-  name                                 = "AD-DC01"
-  network_device = [{
-    bridge       = "vmbr1"
-    disconnected = false
-    enabled      = true
-    firewall     = false
-    mac_address  = "BC:24:11:B5:B9:69"
-    model        = "virtio"
-    mtu          = 0
-    queues       = 0
-    rate_limit   = 0
-    trunks       = ""
-    vlan_id      = 0
-  }]
-  node_name           = "pve"
-  on_boot             = false
-  pool_id             = null
-  protection          = false
-  purge_on_destroy    = true
-  reboot              = false
-  reboot_after_update = true
-  scsi_hardware       = "virtio-scsi-single"
-  started             = true
-  stop_on_destroy     = false
-  tablet_device       = true
-  tags                = ["ad-lab"]
-  template            = false
-  timeout_clone       = 1800
-  timeout_create      = 1800
-  timeout_migrate     = 1800
-  timeout_reboot      = 1800
-  timeout_shutdown_vm = 1800
-  timeout_start_vm    = 1800
-  timeout_stop_vm     = 300
-  vm_id               = 110
-  agent {
-    enabled = true
-    timeout = "15m"
-    trim    = false
-    type    = "virtio"
-  }
-  cpu {
-    affinity     = null
-    architecture = null
-    cores        = 2
-    flags        = []
-    hotplugged   = 0
-    limit        = 0
-    numa         = false
-    sockets      = 1
-    type         = "host"
-    units        = 0
-  }
-  disk {
-    aio               = "io_uring"
-    backup            = true
-    cache             = "none"
-    datastore_id      = "local-lvm"
-    discard           = "on"
-    file_format       = "raw"
-    file_id           = null
-    import_from       = null
-    interface         = "scsi0"
-    iothread          = true
-    path_in_datastore = "vm-110-disk-1"
-    queues            = 0
-    replicate         = true
-    serial            = null
-    size              = 40
-    ssd               = true
-  }
-  efi_disk {
-    datastore_id      = "local-lvm"
-    file_format       = "raw"
-    pre_enrolled_keys = true
-    type              = "4m"
-  }
-  memory {
-    dedicated      = 4096
-    floating       = 0
-    hugepages      = null
-    keep_hugepages = false
-    shared         = 0
-  }
+# ---------- Windows 11 client ----------
+
+resource "proxmox_virtual_environment_vm" "win11_cl01" {
+  name      = "WIN11-CL01"
+  node_name = var.node_name
+  vm_id     = 120
+  tags      = ["ad-lab"]
+
+  bios          = "ovmf"
+  machine       = "pc-q35-11.1"
+  scsi_hardware = "virtio-scsi-single"
+  boot_order    = ["scsi0", "ide2"]
+  on_boot       = false
+
+  reboot_after_update = false
+
   operating_system {
     type = "win11"
+  }
+
+  agent {
+    enabled = true
+  }
+
+  cpu {
+    type    = "host"
+    sockets = 1
+    cores   = 2
+  }
+
+  memory {
+    dedicated = 4096
+    floating  = 0
+  }
+
+  efi_disk {
+    datastore_id      = "vmdata"
+    file_format       = "raw"
+    type              = "4m"
+    pre_enrolled_keys = true
+  }
+
+  tpm_state {
+    datastore_id = "vmdata"
+    version      = "v2.0" # Windows 11 requirement
+  }
+
+  disk {
+    datastore_id = "vmdata" # 1 TB HDD, LVM-thin
+    interface    = "scsi0"
+    size         = 64
+    file_format  = "raw"
+    iothread     = true
+    discard      = "on"
+  }
+
+  network_device {
+    bridge      = "vmbr1"
+    model       = "virtio"
+    mac_address = "BC:24:11:EF:2E:A7"
+  }
+
+  lifecycle {
+    ignore_changes = [started]
   }
 }
