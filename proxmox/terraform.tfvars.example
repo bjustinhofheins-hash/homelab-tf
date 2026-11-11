@@ -1,0 +1,2 @@
+# Copy to terraform.tfvars (gitignored) and fill in. chmod 600 terraform.tfvars
+proxmox_api_token = "terraform@pve!homelab-tf=<token value from the password manager>"
