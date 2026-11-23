@@ -1,0 +1,10 @@
+# Preseed for an unattended Pi-hole v6 install in CT 101 (pve).
+# Copy to /etc/pihole/pihole.toml BEFORE running the installer with --unattended.
+# Set the admin password afterwards with: pihole setpassword
+[dns]
+  upstreams = ["127.0.0.1#5335"]   # Unbound in the same container (DoT to Quad9)
+  interface = "eth0"
+  listeningMode = "LOCAL"
+
+  [dns.rateLimit]
+    count = 0   # every query arrives from the router (10.61.1.1), so no per-client limit

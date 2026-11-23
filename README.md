@@ -364,7 +364,9 @@ Alerts are defined entirely in code under `grafana/provisioning/alerting/` and a
 | Target down | `up` below 1 | 1m |
 | Disk almost full | root filesystem above 85% | 5m |
 | Memory pressure | memory usage above 90% | 5m |
-| CPU pegged | CPU usage above 90% | 10m |
+| CPU pegged | CPU usage above 90% on any host (`avg by (instance)`) | 10m |
+
+Rules evaluate per host: Prometheus scrapes JLab (`node-exporter:9100`) and pve (`10.61.1.50:9100`, label `host: pve`, Debian's `prometheus-node-exporter` package), so every rule covers both.
 
 **Delivery:** Grafana sends a webhook to `http://ntfy:80/homelab-alerts?template=grafana`, authenticated with a bearer token. ntfy's built-in `grafana` template formats it, and the ntfy iPhone app (subscribed to `homelab-alerts` on `https://jlab.tail04c949.ts.net`, logged in as `justin`) receives it as a push notification. For iOS, ntfy relays only a wake-up signal through ntfy.sh to Apple; the alert content is fetched from this server over Tailscale.
 
@@ -448,6 +450,38 @@ unset TOKEN
 - Uptime Kuma has 2FA enabled.
 - Automatic security updates are enabled on the host.
 
+**Uptime Kuma** adds two checks outside Prometheus: a DNS monitor (`wikipedia.org` via the Pi-hole at `10.61.1.53`) and a ping monitor for pve (`10.61.1.50`). It sends to the same `homelab-alerts` topic as its own write-only ntfy user, `uptimekuma`, with an access token. These monitors are configured in the Uptime Kuma UI, not in code.
+
+## Pi-hole (CT 101 on pve)
+
+Network-wide ad blocking and encrypted DNS. It runs in an LXC on pve instead of this Docker stack, because DNS has to stay up when JLab sleeps.
+
+```
+LAN clients ──> router 10.61.1.1 ──> Pi-hole 10.61.1.53 ──> Unbound 127.0.0.1:5335 ──> Quad9 :853 (DNS-over-TLS)
+```
+
+- The Netgear R6220's stock firmware always hands out its own IP as DNS, so the router's *Internet* DNS setting points at the Pi-hole. The Pi-hole sees every query as coming from `10.61.1.1`, which is why its per-client rate limit is off.
+- Admin UI: http://10.61.1.53/admin
+- If pve is down, DNS is down for the whole house. Fallback: set the router's DNS back to the ISP's `69.27.0.131`.
+
+**Rebuild** (on pve, then inside the container):
+
+```bash
+pct create 101 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst --hostname pihole \
+  --cores 1 --memory 512 --swap 512 --rootfs local-lvm:4 \
+  --net0 name=eth0,bridge=vmbr0,ip=10.61.1.53/24,gw=10.61.1.1 --nameserver 1.1.1.1 \
+  --unprivileged 1 --features nesting=1 --onboot 1 --startup order=1
+pct start 101 && pct enter 101
+# Inside CT 101, put the two files from pihole/ in place first:
+#   pihole/unbound-pihole-dot.conf -> /etc/unbound/unbound.conf.d/pihole-dot.conf
+#   pihole/pihole.toml             -> /etc/pihole/pihole.toml
+apt update && apt full-upgrade -y && apt install -y curl unbound
+curl -sSL https://install.pi-hole.net | bash /dev/stdin --unattended
+/usr/local/bin/pihole setpassword
+```
+
+The installer runs unattended because its menus don't respond to keys through the Proxmox web shell and `pct enter`.
+
 ## Roadmap
 
 - [x] Uptime Kuma
@@ -471,5 +505,7 @@ unset TOKEN
 - [ ] Move Garage (state) to a separate always-on machine
 - [x] Proxmox on the desktop ENVY (Proxmox VE 9.2; the 1 TB HDD added as LVM-thin VM storage)
 - [x] Proxmox VMs with the `bpg/proxmox` provider: AD lab VMs imported, least-privilege API token, `plan` shows no changes
+- [x] Pi-hole + Unbound (DNS-over-TLS) in CT 101 on pve; rebuild files in `pihole/`
+- [x] pve host metrics and alerts: node-exporter, per-host CPU rule, Uptime Kuma DNS and ping checks
 - [ ] Create new Proxmox VMs from Terraform (Windows template + clone) instead of importing
 - [ ] k3s cluster

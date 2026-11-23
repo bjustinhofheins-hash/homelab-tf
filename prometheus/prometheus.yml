@@ -9,6 +9,9 @@ scrape_configs:
   - job_name: node
     static_configs:
       - targets: ["node-exporter:9100"]
+      - targets: ["10.61.1.50:9100"]
+        labels:
+          host: pve
 
   - job_name: cadvisor
     static_configs:
