@@ -452,6 +452,36 @@ unset TOKEN
 
 **Uptime Kuma** adds two checks outside Prometheus: a DNS monitor (`wikipedia.org` via the Pi-hole at `10.61.1.53`) and a ping monitor for pve (`10.61.1.50`). It sends to the same `homelab-alerts` topic as its own write-only ntfy user, `uptimekuma`, with an access token. These monitors are configured in the Uptime Kuma UI, not in code.
 
+### Commit safety (secrets)
+
+Secrets never go in this repo. Two layers enforce that:
+
+- **`.gitignore`** blocks secret files: Terraform state (`*.tfstate*`), `*.tfvars`, `backend.hcl`, `.terraform/`, plus `.env*` (except `.env.example`), `*.pem`, `*.key`, `secrets/` and `kubeconfig`.
+- **A [gitleaks](https://github.com/gitleaks/gitleaks) pre-commit hook** (`.githooks/pre-commit`) scans the staged changes on every commit and blocks the commit if anything looks like a secret: an API token, a private key, a password in a script. Its output is redacted, so the value is never printed.
+
+Secret values live in the gitignored `terraform.tfvars` files or environment variables (`TF_VAR_...`), and every secret variable is marked `sensitive = true` with no default. Commit only `*.tfvars.example` files with placeholder values.
+
+#### Setup on a new clone
+
+Git doesn't run hooks from a fresh clone automatically. Turn it on once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The hook needs `gitleaks` on your `PATH` (or in `~/.local/bin`). If gitleaks is missing, the hook refuses to commit instead of letting the commit through unchecked.
+
+#### When the hook blocks a commit
+
+- **A real secret:** take it out of the file, move it where it belongs (see above), re-stage and commit again. If it was ever committed or pushed before, rotate it: assume it's exposed.
+- **A false positive:** add a `gitleaks:allow` comment on that line, or skip the check once with `git commit --no-verify`.
+
+To scan the full history at any time:
+
+```bash
+gitleaks git . --redact
+```
+
 ## Pi-hole (CT 101 on pve)
 
 Network-wide ad blocking and encrypted DNS. It runs in an LXC on pve instead of this Docker stack, because DNS has to stay up when JLab sleeps.

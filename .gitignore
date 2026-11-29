@@ -5,3 +5,12 @@
 crash.log
 homepage-config/logs/
 backend.hcl
+CLAUDE.md
+
+# Secrets: never commit (see ~/.claude/CLAUDE.md)
+.env*
+!.env.example
+*.pem
+*.key
+secrets/
+kubeconfig
