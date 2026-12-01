@@ -471,7 +471,7 @@ LAN clients ──> router 10.61.1.1 ──> Pi-hole 10.61.1.53 ──> Unbound 
 
 - The Netgear R6220's stock firmware always hands out its own IP as DNS, so the router's *Internet* DNS setting points at the Pi-hole. The Pi-hole sees every query as coming from `10.61.1.1`, which is why its per-client rate limit is off.
 - Admin UI: http://10.61.1.53/admin
-- If pve is down, DNS is down for the whole house. Fallback: set the router's DNS back to the ISP's `69.27.0.131`.
+- If pve is down, DNS is down for the whole house. Fallback: set the router's DNS back to the ISP's resolver.
 
 **Rebuild** (on pve, then inside the container):
 
